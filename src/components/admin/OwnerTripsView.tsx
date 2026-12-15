@@ -282,10 +282,12 @@ export default function OwnerTripsView({
                 <input
                   type="date"
                   required
+                  min={form.start_date || undefined}
                   value={form.end_date}
                   onChange={(e) => onFormChange({...form, end_date: e.target.value})}
                   className="w-full bg-slate-900 border border-slate-700 rounded-lg px-4 py-3 text-white focus:outline-none focus:border-green-500 [color-scheme:dark]"
                 />
+                <p className="text-xs text-slate-400 mt-1">Must be after the start date</p>
               </div>
               <div>
                 <label className="block text-sm font-medium mb-2">Arrival Time</label>

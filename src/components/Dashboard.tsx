@@ -8591,6 +8591,14 @@ export const Dashboard = ({ onNavigate }: DashboardProps) => {
         throw new Error('Please add at least one owner');
       }
 
+      if (!ownerTripForm.start_date || !ownerTripForm.end_date) {
+        throw new Error('Please choose a start date and a return date');
+      }
+
+      if (ownerTripForm.end_date <= ownerTripForm.start_date) {
+        throw new Error('Please choose a return date after the start date');
+      }
+
       const { data: booking, error } = await supabase.from('yacht_bookings').insert({
         yacht_id: selectedOwnerYachtId,
         user_id: selectedOwnerUserId,
@@ -8656,7 +8664,12 @@ export const Dashboard = ({ onNavigate }: DashboardProps) => {
 
       setTimeout(() => setOwnerTripSuccess(false), 3000);
     } catch (err: any) {
-      setOwnerTripError(err.message || 'Failed to add owner trip');
+      const msg = err?.message || '';
+      if (msg.includes('yacht_bookings_check') || msg.includes('end_date > start_date')) {
+        setOwnerTripError('Please choose a return date after the start date');
+      } else {
+        setOwnerTripError(msg || 'Failed to add owner trip');
+      }
     } finally {
       setOwnerTripLoading(false);
     }
