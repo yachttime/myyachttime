@@ -34,6 +34,7 @@
 - Calendar rendering has multiple code paths (live/printable, month/week/day views) — changes must be applied consistently across all
 - Tasks UI: mechanics see assigned tasks with add-note, record-time, complete, add-parts actions; New Task button visible to mechanics/staff; task logged under their own name (no Assign To field)
 - Receipts UX: staff view must visually match the main site's receipt uploader exactly. Fixed pattern: reuse the shared main "Upload Receipt" dialog (white dialog, photo area, date, amount, description, tag options, yacht selection, Cancel/Upload buttons) rather than a separate compact form — never maintain a second divergent uploader version
+- Admin yacht card Trips section: year filter dropdown (2024–2028, defaults to current year) beside Print button and trip count; switching year reloads that yacht's trips for that calendar year only; Print reflects the selected year
 
 ## Decisions, constraints & rationale
 
@@ -54,6 +55,7 @@
 - Off-season implementation: status marker on trip records; timestamped request log table; weeks = Apr 1–Oct 31; anonymous request counts in DB counter; approve/deny via secure server-side DB functions
 - Receipts: receipt amount/category made optional in DB so photo-only staff submissions save honestly; managers complete details later — data model adjusted rather than storing fake values
 - Shared-component principle: user flagged staff receipt view diverging from main site; fix was to reuse one shared uploader across both screens so they stay consistent going forward
+- Yacht card trips previously loaded a fixed this-year-through-next-year window; replaced with per-year filtering so next-season trips require selecting that year
 - Build verified passing after each change; UI changes kept minimal
 - Lucide icon availability varies by version; avoid unconfirmed icons
 
@@ -71,3 +73,4 @@
 - Mechanic self-created tasks implemented but unverified in-app
 - Photo-only staff receipt flow awaits user verification; open question whether managers get a UI to fill in missing amount/category later
 - Shared receipt uploader fix awaits user confirmation that staff view now matches myyachttime.com
+- Yacht card year filter (2024–2028 range, year-scoped list) awaits user verification

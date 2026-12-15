@@ -898,6 +898,7 @@ export const Dashboard = ({ onNavigate }: DashboardProps) => {
   });
   const [yachtTrips, setYachtTrips] = useState<Record<string, any[]>>({});
   const [tripsYachtId, setTripsYachtId] = useState<string | null>(null);
+  const [tripsYear, setTripsYear] = useState<number>(new Date().getFullYear());
   const [budgetEditMode, setBudgetEditMode] = useState<Record<string, boolean>>({});
   const [budgetSaving, setBudgetSaving] = useState<Record<string, boolean>>({});
   const [paymentProcessing, setPaymentProcessing] = useState<Record<string, boolean>>({});
@@ -2742,11 +2743,11 @@ export const Dashboard = ({ onNavigate }: DashboardProps) => {
     }
   };
 
-  const loadYachtTrips = async (yachtId: string) => {
+  const loadYachtTrips = async (yachtId: string, year?: number) => {
     try {
-      const currentYear = new Date().getFullYear();
-      const yearStart = `${currentYear}-01-01`;
-      const yearEnd = `${currentYear + 1}-12-31`;
+      const selectedYear = year ?? tripsYear;
+      const yearStart = `${selectedYear}-01-01`;
+      const yearEnd = `${selectedYear}-12-31`;
 
       const { data, error } = await supabase
         .from('yacht_bookings')
@@ -13525,6 +13526,23 @@ export const Dashboard = ({ onNavigate }: DashboardProps) => {
                             <div className="flex items-center justify-between mb-3">
                               <h4 className="text-sm font-semibold text-slate-300">Owner Trips</h4>
                               <div className="flex items-center gap-2">
+                                <select
+                                  value={tripsYear}
+                                  onChange={async (e) => {
+                                    const yr = Number(e.target.value);
+                                    setTripsYear(yr);
+                                    if (tripsYachtId) await loadYachtTrips(tripsYachtId, yr);
+                                  }}
+                                  className="text-xs bg-slate-700 hover:bg-slate-600 text-white rounded px-2 py-1 border border-slate-600 focus:outline-none focus:border-cyan-500 cursor-pointer"
+                                  title="Filter trips by year"
+                                >
+                                  {Array.from(
+                                    { length: (new Date().getFullYear() + 2) - 2024 + 1 },
+                                    (_, i) => 2024 + i
+                                  ).map((yr) => (
+                                    <option key={yr} value={yr} className="bg-slate-800 text-white">{yr}</option>
+                                  ))}
+                                </select>
                                 {yachtTrips[yacht.id]?.length > 0 && (
                                   <button
                                     onClick={() => {
