@@ -1266,29 +1266,6 @@ export function Invoices({ userId, initialInvoiceId }: InvoicesProps) {
         yPos += 0.2;
       }
 
-      if (invoiceDeposits.length > 0) {
-        doc.setFont('helvetica', 'normal');
-        doc.setFontSize(10);
-        invoiceDeposits.forEach((dep, idx) => {
-          const depAmt = parseFloat(String(dep.amount || 0));
-          const methodLabel = dep.payment_method === 'check'
-            ? `Check #${dep.reference_number || ''}`
-            : (dep.payment_method === 'stripe' ? 'Stripe' : (dep.payment_method || ''));
-          const notesSuffix = dep.notes ? ` — ${dep.notes}` : '';
-          const label = `Deposit #${idx + 1} (${methodLabel}):${notesSuffix}`;
-          const labelLines = doc.splitTextToSize(label, totalsX - margin - 0.05);
-          doc.text(labelLines, margin, yPos);
-          doc.text(`-$${depAmt.toFixed(2)}`, pageWidth - margin, yPos, { align: 'right' });
-          yPos += labelLines.length > 1 ? labelLines.length * 0.14 : 0.2;
-        });
-      } else if (invoice.deposit_applied && invoice.deposit_applied > 0) {
-        doc.setFont('helvetica', 'normal');
-        doc.setFontSize(10);
-        doc.text('Deposit Applied:', totalsX, yPos);
-        doc.text(`-$${invoice.deposit_applied.toFixed(2)}`, pageWidth - margin, yPos, { align: 'right' });
-        yPos += 0.2;
-      }
-
       if (invoice.credit_card_fee && invoice.credit_card_fee > 0) {
         doc.setFont('helvetica', 'normal');
         doc.setFontSize(10);
@@ -1306,13 +1283,40 @@ export function Invoices({ userId, initialInvoiceId }: InvoicesProps) {
         + (invoice.shop_supplies_amount ?? 0)
         + (invoice.park_fees_amount ?? 0)
         + (invoice.surcharge_amount ?? 0)
-        + (invoice.credit_card_fee ?? 0)
-        - (invoice.deposit_applied ?? 0);
+        + (invoice.credit_card_fee ?? 0);
+      const grandTotal = invoice.total_amount ?? computedTotal;
 
       doc.text('Total:', totalsX, yPos);
-      doc.text(`$${computedTotal.toFixed(2)}`, pageWidth - margin, yPos, { align: 'right' });
+      doc.text(`${grandTotal.toFixed(2)}`, pageWidth - margin, yPos, { align: 'right' });
 
-      if (invoice.payment_status === 'paid' || (invoice.amount_paid !== null && invoice.amount_paid > 0)) {
+      const hasDeposits = (invoice.deposit_applied ?? 0) > 0;
+      const hasPaidSection = invoice.payment_status === 'paid' || (invoice.amount_paid !== null && invoice.amount_paid > 0) || hasDeposits;
+
+      if (hasDeposits) {
+        yPos += 0.2;
+        doc.setFont('helvetica', 'normal');
+        doc.setFontSize(10);
+        if (invoiceDeposits.length > 0) {
+          invoiceDeposits.forEach((dep, idx) => {
+            const depAmt = parseFloat(String(dep.amount || 0));
+            const methodLabel = dep.payment_method === 'check'
+              ? `Check #${dep.reference_number || ''}`
+              : (dep.payment_method === 'stripe' ? 'Stripe' : (dep.payment_method || ''));
+            const notesSuffix = dep.notes ? ` — ${dep.notes}` : '';
+            const label = `Deposit #${idx + 1} (${methodLabel}):${notesSuffix}`;
+            const labelLines = doc.splitTextToSize(label, totalsX - margin - 0.05);
+            doc.text(labelLines, margin, yPos);
+            doc.text(`-${depAmt.toFixed(2)}`, pageWidth - margin, yPos, { align: 'right' });
+            yPos += labelLines.length > 1 ? labelLines.length * 0.14 : 0.2;
+          });
+        } else {
+          doc.text('Deposit Applied:', totalsX, yPos);
+          doc.text(`-${(invoice.deposit_applied ?? 0).toFixed(2)}`, pageWidth - margin, yPos, { align: 'right' });
+          yPos += 0.2;
+        }
+      }
+
+      if (hasPaidSection) {
         yPos += 0.2;
         doc.setFont('helvetica', 'normal');
         doc.setFontSize(10);
@@ -1337,7 +1341,8 @@ export function Invoices({ userId, initialInvoiceId }: InvoicesProps) {
           yPos += 0.05;
         }
 
-        const amountPaid = invoice.amount_paid ?? computedTotal;
+        const paidSoFar = (invoice.deposit_applied ?? 0) + (invoice.amount_paid ?? 0);
+        const amountPaid = paidSoFar > 0 ? paidSoFar : grandTotal;
         doc.text('Amount Paid:', totalsX, yPos);
         doc.text(`-${amountPaid.toFixed(2)}`, pageWidth - margin, yPos, { align: 'right' });
         yPos += 0.2;
@@ -1351,7 +1356,7 @@ export function Invoices({ userId, initialInvoiceId }: InvoicesProps) {
         }
         doc.setFont('helvetica', 'bold');
         doc.setFontSize(12);
-        const remaining = Math.max(0, computedTotal - amountPaid);
+        const remaining = Math.max(0, grandTotal - amountPaid);
         doc.text('Balance Due:', totalsX, yPos);
         doc.text(`${remaining.toFixed(2)}`, pageWidth - margin, yPos, { align: 'right' });
         if (invoice.credit_amount && invoice.credit_amount > 0) {
