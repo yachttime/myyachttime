@@ -1613,20 +1613,20 @@ export function Estimates({ userId, onCreateSalvageReport }: EstimatesProps) {
     if (savePromiseRef.current) return savePromiseRef.current;
     const p = (async (): Promise<string | null> => {
       const currentTasks = tasksRef.current;
-      if (currentTasks.length === 0) {
-        const msg = 'Please add at least one task';
-        setError(msg);
-        throw new Error(msg);
-      }
-
-      const hasLineItems = currentTasks.some(task => task.lineItems.length > 0);
-      if (!hasLineItems) {
-        const msg = 'Please add at least one line item to a task';
-        setError(msg);
-        throw new Error(msg);
-      }
-
       try {
+        if (currentTasks.length === 0) {
+          const msg = 'Please add at least one task';
+          setError(msg);
+          throw new Error(msg);
+        }
+
+        const hasLineItems = currentTasks.some(task => task.lineItems.length > 0);
+        if (!hasLineItems) {
+          const msg = 'Please add at least one line item to a task';
+          setError(msg);
+          throw new Error(msg);
+        }
+
         setError(null);
         setIsSubmitting(true);
 
