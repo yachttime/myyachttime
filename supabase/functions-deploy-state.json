@@ -183,7 +183,7 @@
     },
     "stripe-webhook": {
       "hasChanged": false,
-      "hash": "6e56e979bca6c358ac4808bba0cbe1fca8b90e1026509d0c9a1cb28c1a8e91fa"
+      "hash": "492b4d52b7cce0e13e3bc283bd23c3086079ce68c84dcc807dd97306a0fc53e6"
     },
     "sync-all-invoice-statuses": {
       "hasChanged": false,
