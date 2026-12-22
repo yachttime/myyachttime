@@ -569,6 +569,10 @@ export interface YachtBudget {
   annual_management_fee?: number;
   season_trip_fees?: number;
   off_season_trip_fees?: number;
+  approved_at?: string | null;
+  approved_by?: string | null;
+  estimate_id?: string | null;
+  estimate_created_at?: string | null;
   created_at: string;
   updated_at: string;
   created_by?: string;

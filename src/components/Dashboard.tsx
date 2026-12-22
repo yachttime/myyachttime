@@ -4261,6 +4261,86 @@ export const Dashboard = ({ onNavigate }: DashboardProps) => {
     }
   };
 
+  const [budgetApprovalLoading, setBudgetApprovalLoading] = useState<Record<string, boolean>>({});
+  const [budgetSendLoading, setBudgetSendLoading] = useState<Record<string, boolean>>({});
+  const [budgetSendError, setBudgetSendError] = useState<Record<string, string>>({});
+  const [budgetEstimateCreated, setBudgetEstimateCreated] = useState<Record<string, { number: string; id: string }>>({});
+
+  const approveBudget = async (yachtId: string, year: number) => {
+    const budgetKey = `${yachtId}-${year}`;
+    const budget = yachtBudgets[budgetKey];
+    if (!budget) return;
+
+    const ok = await confirm({
+      message: `Approve the ${year} budget for this yacht? Approved budgets can be sent to an estimate.`,
+      variant: 'info',
+    });
+    if (!ok) return;
+
+    setBudgetApprovalLoading(prev => ({ ...prev, [budgetKey]: true }));
+    try {
+      const { data, error } = await supabase
+        .from('yacht_budgets')
+        .update({ approved_at: new Date().toISOString(), approved_by: user?.id })
+        .eq('id', budget.id)
+        .select('approved_at, approved_by, estimate_id, estimate_created_at')
+        .single();
+      if (error) throw error;
+
+      setYachtBudgets(prev => ({
+        ...prev,
+        [budgetKey]: { ...prev[budgetKey], approved_at: data.approved_at, approved_by: data.approved_by, estimate_id: data.estimate_id, estimate_created_at: data.estimate_created_at }
+      }));
+      showSuccess('Budget approved');
+    } catch (err: any) {
+      console.error('Error approving budget:', err);
+      showError(err.message || 'Failed to approve budget');
+    } finally {
+      setBudgetApprovalLoading(prev => ({ ...prev, [budgetKey]: false }));
+    }
+  };
+
+  const sendBudgetToEstimate = async (yachtId: string, yachtName: string, year: number) => {
+    const budgetKey = `${yachtId}-${year}`;
+    const budget = yachtBudgets[budgetKey];
+    if (!budget) return;
+
+    const ok = await confirm({
+      message: `Create a draft estimate from the approved ${year} budget? Each package becomes a task with its labor and parts. Estimates already attached to the budget are not changed.`,
+      variant: 'info',
+    });
+    if (!ok) return;
+
+    setBudgetSendLoading(prev => ({ ...prev, [budgetKey]: true }));
+    setBudgetSendError(prev => ({ ...prev, [budgetKey]: '' }));
+    try {
+      const { data, error } = await supabase.rpc('send_budget_to_estimate', { p_budget_id: budget.id });
+      if (error) throw error;
+
+      const estimateNumber = typeof data === 'string' ? data : data?.estimate_number;
+
+      const { data: linkRow } = await supabase
+        .from('yacht_budgets')
+        .select('estimate_id, estimate_created_at')
+        .eq('id', budget.id)
+        .maybeSingle();
+
+      setYachtBudgets(prev => ({
+        ...prev,
+        [budgetKey]: { ...prev[budgetKey], estimate_id: linkRow?.estimate_id || null, estimate_created_at: linkRow?.estimate_created_at || null }
+      }));
+      if (estimateNumber) {
+        setBudgetEstimateCreated(prev => ({ ...prev, [budgetKey]: { number: estimateNumber, id: linkRow?.estimate_id || '' } }));
+      }
+      showSuccess(`Estimate ${estimateNumber || ''} created from the ${year} budget. Find it in the Estimating tab to finalize it.`);
+    } catch (err: any) {
+      console.error('Error sending budget to estimate:', err);
+      setBudgetSendError(prev => ({ ...prev, [budgetKey]: err.message || 'Failed to create the estimate' }));
+    } finally {
+      setBudgetSendLoading(prev => ({ ...prev, [budgetKey]: false }));
+    }
+  };
+
   const [budgetPrinting, setBudgetPrinting] = useState<Set<string>>(new Set());
   const budgetPrintInFlight = useRef<Set<string>>(new Set());
 
@@ -14505,7 +14585,7 @@ export const Dashboard = ({ onNavigate }: DashboardProps) => {
                                     <div className="flex items-center justify-between mb-3">
                                       <p className="text-xs font-semibold text-slate-300">Budget for {selectedInvoiceYear}</p>
                                       <div className="flex items-center gap-2">
-                                        {!isEditingBudget && (
+                                        {!isEditingBudget && !currentBudget?.approved_at && (
                                           <button
                                             onClick={() => {
                                               setBudgetEditMode(prev => ({ ...prev, [budgetKey]: true }));
@@ -14557,6 +14637,28 @@ export const Dashboard = ({ onNavigate }: DashboardProps) => {
                                           >
                                             {budgetPrinting.has(`${yacht.id}-${selectedInvoiceYear}`) ? <RefreshCw className="w-3 h-3 animate-spin" /> : <Printer className="w-3 h-3" />}
                                             {budgetPrinting.has(`${yacht.id}-${selectedInvoiceYear}`) ? 'Preparing...' : 'Print Budget'}
+                                          </button>
+                                        )}
+                                        {!isEditingBudget && currentBudget && !currentBudget.approved_at && (
+                                          <button
+                                            onClick={() => approveBudget(yacht.id, selectedInvoiceYear)}
+                                            disabled={budgetApprovalLoading[`${yacht.id}-${selectedInvoiceYear}`]}
+                                            className="flex items-center gap-1 px-2 py-1 bg-emerald-600 hover:bg-emerald-700 text-white rounded text-xs transition-colors disabled:opacity-60 disabled:cursor-wait"
+                                            title="Approve this budget so it can be sent to an estimate"
+                                          >
+                                            {budgetApprovalLoading[`${yacht.id}-${selectedInvoiceYear}`] ? <RefreshCw className="w-3 h-3 animate-spin" /> : <CheckCircle className="w-3 h-3" />}
+                                            {budgetApprovalLoading[`${yacht.id}-${selectedInvoiceYear}`] ? 'Approving...' : 'Approve Budget'}
+                                          </button>
+                                        )}
+                                        {!isEditingBudget && currentBudget?.approved_at && !currentBudget.estimate_id && (
+                                          <button
+                                            onClick={() => sendBudgetToEstimate(yacht.id, yacht.name, selectedInvoiceYear)}
+                                            disabled={budgetSendLoading[`${yacht.id}-${selectedInvoiceYear}`]}
+                                            className="flex items-center gap-1 px-2 py-1 bg-teal-600 hover:bg-teal-700 text-white rounded text-xs transition-colors disabled:opacity-60 disabled:cursor-wait"
+                                            title="Create a draft estimate from this budget's packages"
+                                          >
+                                            {budgetSendLoading[`${yacht.id}-${selectedInvoiceYear}`] ? <RefreshCw className="w-3 h-3 animate-spin" /> : <FileText className="w-3 h-3" />}
+                                            {budgetSendLoading[`${yacht.id}-${selectedInvoiceYear}`] ? 'Creating...' : 'Send to Estimate'}
                                           </button>
                                         )}
                                       </div>
@@ -14783,9 +14885,36 @@ export const Dashboard = ({ onNavigate }: DashboardProps) => {
                                         {budgetAmount > 0 ? (
                                           <>
                                             <div className="space-y-2 mb-3">
-                                              <div className="text-xl font-bold text-white border-b border-slate-700 pb-2 mb-2">
-                                                Total Budget: ${budgetAmount.toFixed(2)}
+                                              <div className="text-xl font-bold text-white border-b border-slate-700 pb-2 mb-2 flex items-center justify-between">
+                                                <span>Total Budget: ${budgetAmount.toFixed(2)}</span>
+                                                {currentBudget?.approved_at && (
+                                                  <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-emerald-500/20 text-emerald-400 border border-emerald-500/30 font-semibold text-xs">
+                                                    <CheckCircle className="w-3 h-3" />
+                                                    Approved
+                                                  </span>
+                                                )}
                                               </div>
+                                              {currentBudget?.approved_at && currentBudget?.estimate_id && (
+                                                <div className="bg-emerald-500/10 border border-emerald-500/30 rounded-lg p-2 text-xs text-emerald-300 flex items-center gap-2">
+                                                  <FileText className="w-3.5 h-3.5 shrink-0" />
+                                                  <span>
+                                                    {(() => {
+                                                      const created = budgetEstimateCreated[`${yacht.id}-${selectedInvoiceYear}`];
+                                                      return `Sent to estimate${created ? ` ${created.number}` : ''} — find it in the Estimating tab to finalize it and create a work order.`;
+                                                    })()}
+                                                  </span>
+                                                </div>
+                                              )}
+                                              {budgetSendError[`${yacht.id}-${selectedInvoiceYear}`] && (
+                                                <div className="bg-red-500/10 border border-red-500/30 rounded-lg p-2 text-xs text-red-300">
+                                                  {budgetSendError[`${yacht.id}-${selectedInvoiceYear}`]}
+                                                </div>
+                                              )}
+                                              {currentBudget?.approved_at && !currentBudget?.estimate_id && (
+                                                <div className="text-xs text-slate-500">
+                                                  Approved — edits are locked. Use "Send to Estimate" to create the work estimate.
+                                                </div>
+                                              )}
 
                                               {(() => {
                                                 const items = (currentBudget && budgetItems[currentBudget.id]) || [];
