@@ -1,6 +1,7 @@
 import { useState, useEffect, useCallback } from 'react';
 import { X, Package, FileText, CheckCircle, Circle, DollarSign, Loader2, AlertTriangle, ChevronRight, ChevronLeft, Plus, Minus, Gauge, Zap, Wrench, Sparkles, Printer } from 'lucide-react';
 import { supabase } from '../lib/supabase';
+import { useConfirm } from '../hooks/useConfirm';
 
 interface BudgetBuilderProps {
   yachtId: string;
@@ -75,6 +76,7 @@ export const BudgetBuilder = ({ yachtId, yachtName, budgetYear, existingBudgetId
   const [estimateId, setEstimateId] = useState<string | null>(null);
   const [estimateNumber, setEstimateNumber] = useState<string | null>(null);
   const [budgetActionLoading, setBudgetActionLoading] = useState<'approve' | 'send' | null>(null);
+  const { confirm, ConfirmDialog } = useConfirm();
 
   // Hours data
   const [engineHours, setEngineHours] = useState<HourUsage[]>([]);
@@ -615,7 +617,14 @@ export const BudgetBuilder = ({ yachtId, yachtName, budgetYear, existingBudgetId
 
   const handleApprove = async () => {
     if (!activeBudgetId || approvedAt) return;
-    if (!window.confirm(`Approve the ${selectedYear} budget for ${yachtName}? Approved budgets cannot be edited.`)) return;
+    const confirmed = await confirm({
+      title: 'Approve Budget',
+      message: `Approve the ${selectedYear} budget for ${yachtName}? Approved budgets cannot be edited.`,
+      confirmText: 'Approve Budget',
+      cancelText: 'Keep Editing',
+      variant: 'info',
+    });
+    if (!confirmed) return;
 
     setBudgetActionLoading('approve');
     setError('');
@@ -639,7 +648,14 @@ export const BudgetBuilder = ({ yachtId, yachtName, budgetYear, existingBudgetId
 
   const handleSendToEstimate = async () => {
     if (!activeBudgetId || !approvedAt || estimateId) return;
-    if (!window.confirm(`Create a draft estimate from the approved ${selectedYear} budget for ${yachtName}?`)) return;
+    const confirmed = await confirm({
+      title: 'Send Budget to Estimate',
+      message: `Create a draft estimate from the approved ${selectedYear} budget for ${yachtName}?`,
+      confirmText: 'Create Draft Estimate',
+      cancelText: 'Cancel',
+      variant: 'info',
+    });
+    if (!confirmed) return;
 
     setBudgetActionLoading('send');
     setError('');
@@ -1284,6 +1300,7 @@ export const BudgetBuilder = ({ yachtId, yachtName, budgetYear, existingBudgetId
           </div>
         </div>
       </div>
+      <ConfirmDialog />
     </div>
   );
 };
