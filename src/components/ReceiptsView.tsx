@@ -736,22 +736,20 @@ export function ReceiptUploadModal({ onClose, onSuccess }: { onClose: () => void
             <label className="block text-sm font-medium text-gray-700 mb-1">Receipt Photo</label>
             {!file ? (
               <div className="grid grid-cols-2 gap-2">
-                <button
-                  type="button"
-                  onClick={() => cameraInputRef.current?.click()}
+                <label
+                  htmlFor="receipt-camera-input"
                   className="flex flex-col items-center gap-1.5 border-2 border-dashed border-gray-300 rounded-lg p-4 cursor-pointer hover:border-blue-400 hover:bg-blue-50 transition-colors"
                 >
                   <Camera className="w-7 h-7 text-gray-400" />
                   <span className="text-sm text-gray-600 font-medium">Take Photo</span>
-                </button>
-                <button
-                  type="button"
-                  onClick={() => fileInputRef.current?.click()}
+                </label>
+                <label
+                  htmlFor="receipt-file-input"
                   className="flex flex-col items-center gap-1.5 border-2 border-dashed border-gray-300 rounded-lg p-4 cursor-pointer hover:border-blue-400 hover:bg-blue-50 transition-colors"
                 >
                   <Upload className="w-7 h-7 text-gray-400" />
-                  <span className="text-sm text-gray-600 font-medium">Select File</span>
-                </button>
+                  <span className="text-sm text-gray-600 font-medium">Choose From Phone</span>
+                </label>
               </div>
             ) : (
               <div className="relative">
@@ -772,19 +770,21 @@ export function ReceiptUploadModal({ onClose, onSuccess }: { onClose: () => void
               </div>
             )}
             <input
+              id="receipt-camera-input"
               ref={cameraInputRef}
               type="file"
               accept="image/*"
               capture="environment"
               onChange={handleFileChange}
-              className="hidden"
+              className="sr-only"
             />
             <input
+              id="receipt-file-input"
               ref={fileInputRef}
               type="file"
-              accept="image/*,application/pdf"
+              accept="image/*,.pdf"
               onChange={handleFileChange}
-              className="hidden"
+              className="sr-only"
             />
           </div>
 
