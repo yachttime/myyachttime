@@ -166,23 +166,31 @@ Deno.serve(withErrorHandling(async (req: Request) => {
       'custom_text[submit][message]': `You are authorizing a deposit of $${(amountInCents / 100).toFixed(2)} for Work Order ${workOrder.work_order_number || workOrderId.substring(0, 8)}. Please confirm this is correct before proceeding.`,
     };
 
+    // Stripe Payment Links do not accept us_bank_account in payment_method_types.
+    // Card-only links can be restricted; ACH and both use the account's enabled methods.
     if (paymentMethodType === 'card') {
       params['payment_method_types[0]'] = 'card';
-    } else if (paymentMethodType === 'ach') {
-      params['payment_method_types[0]'] = 'us_bank_account';
-    } else if (paymentMethodType === 'both') {
-      params['payment_method_types[0]'] = 'card';
-      params['payment_method_types[1]'] = 'us_bank_account';
     }
 
-    const paymentLink = await fetch('https://api.stripe.com/v1/payment_links', {
-      method: 'POST',
-      headers: {
-        'Authorization': `Bearer ${stripeSecretKey}`,
-        'Content-Type': 'application/x-www-form-urlencoded',
-      },
-      body: new URLSearchParams(params).toString(),
-    });
+    const attemptCreatePaymentLink = async (linkParams: Record<string, string>): Promise<Response> => {
+      return fetch('https://api.stripe.com/v1/payment_links', {
+        method: 'POST',
+        headers: {
+          'Authorization': `Bearer ${stripeSecretKey}`,
+          'Content-Type': 'application/x-www-form-urlencoded',
+        },
+        body: new URLSearchParams(linkParams).toString(),
+      });
+    };
+
+    let paymentLink = await attemptCreatePaymentLink(params);
+
+    if (!paymentLink.ok && params['payment_method_types[0]'] === 'card') {
+      console.log('Card-only payment link failed, retrying with account-enabled methods');
+      const retryParams = { ...params };
+      delete retryParams['payment_method_types[0]'];
+      paymentLink = await attemptCreatePaymentLink(retryParams);
+    }
 
     if (!paymentLink.ok) {
       const errorText = await paymentLink.text();

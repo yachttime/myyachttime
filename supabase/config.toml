@@ -82,4 +82,6 @@ verify_jwt = true
 [functions.tuya-thermostat-control]
 verify_jwt = true
 
+[functions.create-work-order-deposit-payment]
+verify_jwt = true
 
