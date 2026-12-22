@@ -563,6 +563,7 @@ export function ReceiptsView() {
 
 export function ReceiptUploadModal({ onClose, onSuccess }: { onClose: () => void; onSuccess: () => void }) {
   const { user } = useAuth();
+  const cameraInputRef = useRef<HTMLInputElement>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
 
   const [file, setFile] = useState<File | null>(null);
@@ -734,13 +735,23 @@ export function ReceiptUploadModal({ onClose, onSuccess }: { onClose: () => void
           <div>
             <label className="block text-sm font-medium text-gray-700 mb-1">Receipt Photo</label>
             {!file ? (
-              <div
-                onClick={() => fileInputRef.current?.click()}
-                className="border-2 border-dashed border-gray-300 rounded-lg p-6 text-center cursor-pointer hover:border-blue-400 hover:bg-blue-50 transition-colors"
-              >
-                <Camera className="w-10 h-10 text-gray-400 mx-auto mb-2" />
-                <p className="text-sm text-gray-600 font-medium">Take photo or select file</p>
-                <p className="text-xs text-gray-400 mt-1">JPG, PNG, HEIC, or PDF up to 10MB</p>
+              <div className="grid grid-cols-2 gap-2">
+                <button
+                  type="button"
+                  onClick={() => cameraInputRef.current?.click()}
+                  className="flex flex-col items-center gap-1.5 border-2 border-dashed border-gray-300 rounded-lg p-4 cursor-pointer hover:border-blue-400 hover:bg-blue-50 transition-colors"
+                >
+                  <Camera className="w-7 h-7 text-gray-400" />
+                  <span className="text-sm text-gray-600 font-medium">Take Photo</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => fileInputRef.current?.click()}
+                  className="flex flex-col items-center gap-1.5 border-2 border-dashed border-gray-300 rounded-lg p-4 cursor-pointer hover:border-blue-400 hover:bg-blue-50 transition-colors"
+                >
+                  <Upload className="w-7 h-7 text-gray-400" />
+                  <span className="text-sm text-gray-600 font-medium">Select File</span>
+                </button>
               </div>
             ) : (
               <div className="relative">
@@ -761,10 +772,17 @@ export function ReceiptUploadModal({ onClose, onSuccess }: { onClose: () => void
               </div>
             )}
             <input
+              ref={cameraInputRef}
+              type="file"
+              accept="image/*"
+              capture="environment"
+              onChange={handleFileChange}
+              className="hidden"
+            />
+            <input
               ref={fileInputRef}
               type="file"
               accept="image/*,application/pdf"
-              capture="environment"
               onChange={handleFileChange}
               className="hidden"
             />
