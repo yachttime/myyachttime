@@ -71,6 +71,10 @@ export const BudgetBuilder = ({ yachtId, yachtName, budgetYear, existingBudgetId
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
   const [hasExistingItems, setHasExistingItems] = useState(false);
+  const [approvedAt, setApprovedAt] = useState<string | null>(null);
+  const [estimateId, setEstimateId] = useState<string | null>(null);
+  const [estimateNumber, setEstimateNumber] = useState<string | null>(null);
+  const [budgetActionLoading, setBudgetActionLoading] = useState<'approve' | 'send' | null>(null);
 
   // Hours data
   const [engineHours, setEngineHours] = useState<HourUsage[]>([]);
@@ -309,13 +313,15 @@ export const BudgetBuilder = ({ yachtId, yachtName, budgetYear, existingBudgetId
       if (activeBudgetId) {
         const { data: budget, error: budgetErr } = await supabase
           .from('yacht_budgets')
-          .select('annual_management_fee, season_trip_fees, off_season_trip_fees')
+          .select('annual_management_fee, season_trip_fees, off_season_trip_fees, approved_at, estimate_id')
           .eq('id', activeBudgetId)
           .maybeSingle();
         if (!budgetErr && budget) {
           setAnnualManagementFee(budget.annual_management_fee ? String(budget.annual_management_fee) : '');
           setSeasonTripFees(budget.season_trip_fees ? String(budget.season_trip_fees) : '');
           setOffSeasonTripFees(budget.off_season_trip_fees ? String(budget.off_season_trip_fees) : '');
+          setApprovedAt(budget.approved_at || null);
+          setEstimateId(budget.estimate_id || null);
         }
       }
     } catch (err: any) {
@@ -355,6 +361,9 @@ export const BudgetBuilder = ({ yachtId, yachtName, budgetYear, existingBudgetId
     setAnnualManagementFee('');
     setSeasonTripFees('');
     setOffSeasonTripFees('');
+    setApprovedAt(null);
+    setEstimateId(null);
+    setEstimateNumber(null);
     setStep(1);
     loadExistingItems();
     loadHours();
@@ -594,6 +603,8 @@ export const BudgetBuilder = ({ yachtId, yachtName, budgetYear, existingBudgetId
         if (itemsErr) throw itemsErr;
       }
 
+      setActiveBudgetId(budgetId);
+      setHasExistingItems(true);
       onSaved(selectedYear);
     } catch (err: any) {
       setError(`Failed to save budget: ${err.message}`);
@@ -602,7 +613,57 @@ export const BudgetBuilder = ({ yachtId, yachtName, budgetYear, existingBudgetId
     }
   };
 
-  const fmt = (n: number) => `$${n.toFixed(2)}`;
+  const handleApprove = async () => {
+    if (!activeBudgetId || approvedAt) return;
+    if (!window.confirm(`Approve the ${selectedYear} budget for ${yachtName}? Approved budgets cannot be edited.`)) return;
+
+    setBudgetActionLoading('approve');
+    setError('');
+    try {
+      const { data: { user } } = await supabase.auth.getUser();
+      const { data, error: approvalError } = await supabase
+        .from('yacht_budgets')
+        .update({ approved_at: new Date().toISOString(), approved_by: user?.id || null })
+        .eq('id', activeBudgetId)
+        .select('approved_at')
+        .maybeSingle();
+      if (approvalError) throw approvalError;
+      setApprovedAt(data?.approved_at || new Date().toISOString());
+    } catch (err) {
+      console.error('Error approving budget:', err);
+      setError('Could not approve this budget. Please try again.');
+    } finally {
+      setBudgetActionLoading(null);
+    }
+  };
+
+  const handleSendToEstimate = async () => {
+    if (!activeBudgetId || !approvedAt || estimateId) return;
+    if (!window.confirm(`Create a draft estimate from the approved ${selectedYear} budget for ${yachtName}?`)) return;
+
+    setBudgetActionLoading('send');
+    setError('');
+    try {
+      const { data, error: sendError } = await supabase.rpc('send_budget_to_estimate', { p_budget_id: activeBudgetId });
+      if (sendError) throw sendError;
+      const createdNumber = typeof data === 'string' ? data : null;
+      const { data: linkedBudget, error: linkError } = await supabase
+        .from('yacht_budgets')
+        .select('estimate_id')
+        .eq('id', activeBudgetId)
+        .maybeSingle();
+      if (linkError) throw linkError;
+      setEstimateId(linkedBudget?.estimate_id || 'created');
+      setEstimateNumber(createdNumber);
+    } catch (err) {
+      console.error('Error sending budget to estimate:', err);
+      setError('Could not create the estimate. Please try again.');
+    } finally {
+      setBudgetActionLoading(null);
+    }
+  };
+
+  const fmt = (n: number) => `${n.toFixed(2)}`;
   const fmtHrs = (n: number) => n > 0 ? n.toFixed(1) : '—';
   const totalEngineHrs = engineHours.reduce((s, e) => s + e.hoursUsed, 0);
   const totalGenHrs = generatorHours.reduce((s, g) => s + g.hoursUsed, 0);
@@ -657,6 +718,7 @@ export const BudgetBuilder = ({ yachtId, yachtName, budgetYear, existingBudgetId
 
         {/* Content */}
         <div className="flex-1 overflow-y-auto px-6 py-4">
+          <fieldset disabled={saving || Boolean(approvedAt)} className="contents">
           {error && (
             <div className="mb-4 flex items-start gap-2 bg-red-500/10 border border-red-500/30 rounded-lg p-3 text-sm text-red-300">
               <AlertTriangle className="w-4 h-4 mt-0.5 shrink-0" />
@@ -1143,6 +1205,7 @@ export const BudgetBuilder = ({ yachtId, yachtName, budgetYear, existingBudgetId
               )}
             </div>
           )}
+          </fieldset>
         </div>
 
         {/* Footer */}
@@ -1161,6 +1224,34 @@ export const BudgetBuilder = ({ yachtId, yachtName, budgetYear, existingBudgetId
               <span className="text-sm text-slate-400">
                 Total: <span className="text-emerald-400 font-semibold">{fmt(grandTotal)}</span>
               </span>
+            )}
+            {activeBudgetId && approvedAt && (
+              <span className="inline-flex items-center gap-1 px-2 py-1 rounded-full bg-emerald-500/15 border border-emerald-500/30 text-emerald-300 text-xs font-medium">
+                <CheckCircle className="w-3.5 h-3.5" /> Approved
+              </span>
+            )}
+            {activeBudgetId && !approvedAt && (
+              <button
+                onClick={handleApprove}
+                disabled={saving || budgetActionLoading !== null}
+                className="flex items-center gap-2 px-4 py-2 bg-emerald-600 hover:bg-emerald-700 text-white rounded-lg text-sm font-medium transition-colors disabled:opacity-50"
+              >
+                {budgetActionLoading === 'approve' ? <Loader2 className="w-4 h-4 animate-spin" /> : <CheckCircle className="w-4 h-4" />}
+                {budgetActionLoading === 'approve' ? 'Approving...' : 'Approve Budget'}
+              </button>
+            )}
+            {activeBudgetId && approvedAt && !estimateId && (
+              <button
+                onClick={handleSendToEstimate}
+                disabled={saving || budgetActionLoading !== null}
+                className="flex items-center gap-2 px-4 py-2 bg-teal-600 hover:bg-teal-700 text-white rounded-lg text-sm font-medium transition-colors disabled:opacity-50"
+              >
+                {budgetActionLoading === 'send' ? <Loader2 className="w-4 h-4 animate-spin" /> : <FileText className="w-4 h-4" />}
+                {budgetActionLoading === 'send' ? 'Creating...' : 'Send to Estimate'}
+              </button>
+            )}
+            {activeBudgetId && estimateId && (
+              <span className="text-xs text-emerald-300">Estimate created{estimateNumber ? `: ${estimateNumber}` : ''}</span>
             )}
             {hasExistingItems && activeBudgetId && (
               <button
@@ -1184,7 +1275,7 @@ export const BudgetBuilder = ({ yachtId, yachtName, budgetYear, existingBudgetId
             ) : (
               <button
                 onClick={handleSave}
-                disabled={saving || (allSelectedItems.length === 0 && feesTotal === 0)}
+                disabled={saving || Boolean(approvedAt) || (allSelectedItems.length === 0 && feesTotal === 0)}
                 className="flex items-center gap-2 px-5 py-2 bg-emerald-600 hover:bg-emerald-700 text-white rounded-lg text-sm font-medium transition-colors disabled:opacity-50"
               >
                 {saving ? <><Loader2 className="w-4 h-4 animate-spin" /> Saving...</> : <><CheckCircle className="w-4 h-4" /> Save Budget</>}

@@ -20573,7 +20573,6 @@ export const Dashboard = ({ onNavigate }: DashboardProps) => {
           existingBudgetId={yachtBudgets[`${budgetBuilderYacht.id}-${selectedInvoiceYear}`]?.id || null}
           onClose={() => setBudgetBuilderYacht(null)}
           onSaved={(savedYear) => {
-            setBudgetBuilderYacht(null);
             void loadYachtBudget(budgetBuilderYacht.id, savedYear);
           }}
           onPrint={async (printYear) => {
