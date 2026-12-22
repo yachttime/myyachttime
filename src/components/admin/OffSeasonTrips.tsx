@@ -48,6 +48,7 @@ interface SeasonWeek {
   booking: OffseasonBooking | null;
   occupied: boolean; // a regular owner/manager trip overlaps this week
   occupiedOwnerName: string | null;
+  occupiedTripDates: string | null;
 }
 
 interface YachtRhythm {
@@ -84,6 +85,11 @@ const fmtTimestamp = (iso: string) =>
 
 const fmtDate = (dateStr: string) =>
   new Date(dateStr + 'T00:00:00').toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' });
+
+// The Phoenix-calendar date of a stored timestamp (timestamps are UTC; slicing
+// the raw string reads the UTC date, which can differ by a day)
+const azDate = (iso: string) =>
+  new Date(iso).toLocaleDateString('en-CA', { timeZone: 'America/Phoenix' });
 
 export default function OffSeasonTrips({
   allYachts, effectiveYachtId, effectiveRole, currentUserId, userName, onChanged,
@@ -234,6 +240,7 @@ export default function OffSeasonTrips({
           booking: match,
           occupied: !!occupied,
           occupiedOwnerName: occupied ? bookingOwnerName(occupied) : null,
+          occupiedTripDates: occupied ? `${fmtDate(azDate(occupied.start_date))} → ${fmtDate(azDate(occupied.end_date))}` : null,
         });
 
         weekStart.setDate(weekStart.getDate() + 7);
@@ -456,6 +463,7 @@ export default function OffSeasonTrips({
                         {week.occupied && (
                           <span className="text-xs px-2 py-0.5 rounded bg-slate-600/40 text-slate-300 border border-slate-500/30">
                             Booked{week.occupiedOwnerName ? ` — ${week.occupiedOwnerName}` : ''}
+                            {week.occupiedTripDates ? ` · ${week.occupiedTripDates}` : ''}
                           </span>
                         )}
                       </div>
