@@ -576,10 +576,39 @@ Deno.serve(async (req: Request) => {
       }
 
       const sessions = await sessionsResponse.json();
-      const paidSessions = sessions.data.filter((s: any) => s.payment_status === 'paid');
-      const processingSessions = sessions.data.filter((s: any) =>
+      let paidSessions = sessions.data.filter((s: any) => s.payment_status === 'paid');
+      let processingSessions = sessions.data.filter((s: any) =>
         s.payment_status === 'unpaid' && s.status === 'complete'
       );
+
+      // Fallback: if the invoice's current payment link has no sessions, the payment may
+      // have gone through an earlier link that was later regenerated. Search recent
+      // checkout sessions for the invoice_id metadata that create-estimating-invoice-payment
+      // stamps on every session, and use whichever session actually carries the payment.
+      if (paidSessions.length === 0 && processingSessions.length === 0) {
+        const createdAfter = Math.floor(Date.now() / 1000) - 60 * 60 * 24 * 90;
+        const metadataSessions: any[] = [];
+        let startingAfter: string | undefined;
+        for (let page = 0; page < 5; page++) {
+          const listParams = new URLSearchParams({ limit: '100', 'created[gt]': String(createdAfter) });
+          if (startingAfter) listParams.set('starting_after', startingAfter);
+          const listResponse = await fetch(
+            `https://api.stripe.com/v1/checkout/sessions?${listParams.toString()}`,
+            { headers: { 'Authorization': `Bearer ${stripeSecretKey}` } }
+          );
+          if (!listResponse.ok) break;
+          const listData = await listResponse.json();
+          for (const s of listData.data) {
+            if (s.metadata?.invoice_id === estimating_invoice_id) metadataSessions.push(s);
+          }
+          if (!listData.has_more || listData.data.length === 0) break;
+          startingAfter = listData.data[listData.data.length - 1].id;
+        }
+        paidSessions = metadataSessions.filter((s: any) => s.payment_status === 'paid');
+        processingSessions = metadataSessions.filter((s: any) =>
+          s.payment_status === 'unpaid' && s.status === 'complete'
+        );
+      }
 
       if (paidSessions.length === 0 && processingSessions.length === 0) {
         return new Response(
